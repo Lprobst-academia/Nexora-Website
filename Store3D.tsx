@@ -27,41 +27,96 @@ function positionFor(index: number, count: number): [number, number, number] {
 }
 
 function Floor({ primary }: { primary: string }) {
-  const wallTexture = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 512; canvas.height = 512
-    const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#f4f7f2'; ctx.fillRect(0, 0, 512, 512)
-    for (let y = 0; y < 512; y += 64) {
-      ctx.fillStyle = y % 128 === 0 ? '#e8efe8' : '#eef3ed'; ctx.fillRect(0, y, 512, 2)
+  const { wallTexture, floorTexture } = useMemo(() => {
+    // Textures.com free "Scifi Panel" is the visual reference for this light,
+    // modular showroom finish. These lightweight canvas maps keep the scene
+    // self-contained until licensed downloaded PBR maps are added.
+    const wallCanvas = document.createElement('canvas')
+    wallCanvas.width = 512; wallCanvas.height = 512
+    const wall = wallCanvas.getContext('2d')!
+    wall.fillStyle = '#aeb8b5'
+    wall.fillRect(0, 0, 512, 512)
+    const panelW = 128, panelH = 128
+    for (let y = 0; y < 512; y += panelH) {
+      for (let x = 0; x < 512; x += panelW) {
+        const shade = ((x / panelW + y / panelH) % 2) ? '#aeb9b5' : '#bac3bf'
+        wall.fillStyle = shade
+        wall.fillRect(x + 4, y + 4, panelW - 8, panelH - 8)
+        wall.fillStyle = 'rgba(255,255,255,.48)'
+        wall.fillRect(x + 7, y + 7, panelW - 14, 3)
+        wall.fillStyle = 'rgba(35,54,47,.20)'
+        wall.fillRect(x + 7, y + panelH - 10, panelW - 14, 3)
+        wall.fillStyle = 'rgba(37,58,49,.28)'
+        wall.fillRect(x + 7, y + 7, 2, panelH - 14)
+        wall.fillStyle = 'rgba(255,255,255,.5)'
+        wall.fillRect(x + panelW - 9, y + 7, 2, panelH - 14)
+        // Small recessed fasteners make each panel read as a physical surface.
+        for (const [bx, by] of [[x + 14, y + 14], [x + panelW - 14, y + 14], [x + 14, y + panelH - 14], [x + panelW - 14, y + panelH - 14]]) {
+          wall.fillStyle = 'rgba(37,53,48,.34)'
+          wall.beginPath(); wall.arc(bx, by, 2.3, 0, Math.PI * 2); wall.fill()
+          wall.fillStyle = 'rgba(255,255,255,.52)'
+          wall.beginPath(); wall.arc(bx - .6, by - .6, .8, 0, Math.PI * 2); wall.fill()
+        }
+      }
     }
-    for (let x = 0; x < 512; x += 128) {
-      ctx.fillStyle = '#dce8dd'; ctx.fillRect(x, 0, 1, 512)
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, 0, 2, 512)
-    }
-    for (let i = 0; i < 1800; i++) {
+    for (let i = 0; i < 1500; i++) {
       const x = Math.random() * 512, y = Math.random() * 512
-      ctx.fillStyle = i % 2 ? 'rgba(35,80,48,.025)' : 'rgba(255,255,255,.22)'
-      ctx.fillRect(x, y, 1, 1)
+      wall.fillStyle = i % 2 ? 'rgba(20,38,31,.035)' : 'rgba(255,255,255,.08)'
+      wall.fillRect(x, y, 1, 1)
     }
-    const texture = new THREE.CanvasTexture(canvas); texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(2, 1); texture.colorSpace = THREE.SRGBColorSpace
-    return texture
+
+    const floorCanvas = document.createElement('canvas')
+    floorCanvas.width = 512; floorCanvas.height = 512
+    const floor = floorCanvas.getContext('2d')!
+    floor.fillStyle = '#343d3a'
+    floor.fillRect(0, 0, 512, 512)
+    const tile = 128
+    for (let y = 0; y < 512; y += tile) {
+      for (let x = 0; x < 512; x += tile) {
+        floor.fillStyle = ((x + y) / tile) % 2 ? '#3c4642' : '#343e3a'
+        floor.fillRect(x + 3, y + 3, tile - 6, tile - 6)
+        floor.fillStyle = 'rgba(255,255,255,.12)'
+        floor.fillRect(x + 6, y + 6, tile - 12, 2)
+        floor.fillStyle = 'rgba(0,0,0,.3)'
+        floor.fillRect(x + 6, y + tile - 8, tile - 12, 2)
+        floor.fillStyle = 'rgba(114,229,193,.20)'
+        floor.fillRect(x + 9, y + 9, 20, 2)
+      }
+    }
+    for (let i = 0; i < 2600; i++) {
+      const x = Math.random() * 512, y = Math.random() * 512
+      floor.fillStyle = i % 2 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.045)'
+      floor.fillRect(x, y, 1, 1)
+    }
+
+    const wallMap = new THREE.CanvasTexture(wallCanvas)
+    wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping
+    wallMap.repeat.set(2, 1)
+    wallMap.colorSpace = THREE.SRGBColorSpace
+    wallMap.anisotropy = 4
+
+    const floorMap = new THREE.CanvasTexture(floorCanvas)
+    floorMap.wrapS = floorMap.wrapT = THREE.RepeatWrapping
+    floorMap.repeat.set(4, 4)
+    floorMap.colorSpace = THREE.SRGBColorSpace
+    floorMap.anisotropy = 4
+    return { wallTexture: wallMap, floorTexture: floorMap }
   }, [])
+
   return <group>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} receiveShadow>
       <planeGeometry args={[34, 34]} />
-      <meshStandardMaterial color="#f4f8f4" roughness={0.92} />
+      <meshStandardMaterial map={floorTexture} color="#ffffff" roughness={0.68} metalness={0.16} />
     </mesh>
-    <gridHelper args={[34, 34, '#b9d8c1', '#e2ece4']} position={[0, -0.065, 0]} />
-    {[-16, 16].map(x => <mesh key={`wx${x}`} position={[x, 3, 0]}><boxGeometry args={[.16, 6, 34]}/><meshStandardMaterial map={wallTexture} roughness={.82}/></mesh>)}
-    {[-16, 16].map(z => <mesh key={`wz${z}`} position={[0, 3, z]}><boxGeometry args={[34, 6, .16]}/><meshStandardMaterial map={wallTexture} roughness={.82}/></mesh>)}
-    {[-12,-8,-4,0,4,8,12].map(x => <mesh key={`panel-${x}`} position={[x,3, -15.88]}><boxGeometry args={[.045,5.5,.035]}/><meshStandardMaterial color="#c8d9ca" roughness={.7}/></mesh>)}
-    <mesh position={[0, 6, 0]}><boxGeometry args={[32, .16, 32]}/><meshStandardMaterial color="#edf4ee"/></mesh>
+    <gridHelper args={[34, 34, '#527d69', '#53635b']} position={[0, -0.065, 0]} />
+    {[-16, 16].map(x => <mesh key={`wx${x}`} position={[x, 3, 0]}><boxGeometry args={[.16, 6, 34]}/><meshStandardMaterial map={wallTexture} roughness={.72} metalness={.12}/></mesh>)}
+    {[-16, 16].map(z => <mesh key={`wz${z}`} position={[0, 3, z]}><boxGeometry args={[34, 6, .16]}/><meshStandardMaterial map={wallTexture} roughness={.72} metalness={.12}/></mesh>)}
+    {[-12,-8,-4,0,4,8,12].map(x => <mesh key={`panel-${x}`} position={[x,3, -15.88]}><boxGeometry args={[.045,5.5,.035]}/><meshStandardMaterial color="#6f8279" metalness={.72} roughness={.3}/></mesh>)}
+    <mesh position={[0, 6, 0]}><boxGeometry args={[32, .16, 32]}/><meshStandardMaterial color="#aab7b1" roughness={.78}/></mesh>
     {[-12, -6, 0, 6, 12].map(x => <mesh key={`lx${x}`} position={[x, 5.91, 0]}><boxGeometry args={[.025, .02, 31]}/><meshBasicMaterial color={primary}/></mesh>)}
-    {[-12, -6, 0, 6, 12].map(z => <mesh key={`lz${z}`} position={[0, 5.91, z]}><boxGeometry args={[31, .02, .025]}/><meshBasicMaterial color="#dce9de"/></mesh>)}
+    {[-12, -6, 0, 6, 12].map(z => <mesh key={`lz${z}`} position={[0, 5.91, z]}><boxGeometry args={[31, .02, .025]}/><meshBasicMaterial color="#7d9789"/></mesh>)}
   </group>
 }
-
 function GameDisplay({ game, position, primary, onSelect }: { game: Game; position: [number, number, number]; primary: string; onSelect: () => void }) {
   const cover = useTexture(game.cover)
   const angle = Math.atan2(-position[0], -position[2])
